@@ -1,0 +1,29 @@
+﻿用例编号,所属模块,用例标题,请求方法,接口路径,前置条件,请求参数,预期结果,实际结果,优先级,执行结果,缺陷编号
+TC-001,健康检查,服务启动后健康检查返回 UP,GET,/api/health,服务已启动,无,HTTP 200，code=0，data.status=UP,HTTP 200，code=0，status=UP,P0,通过,
+TC-002,用户查询,不传参数时返回默认分页数据,GET,/api/users,服务已启动,无,HTTP 200，page=1，size=10，list 为数组,HTTP 200，page=1，size=10，3 条数据,P0,通过,
+TC-003,用户查询,分页参数 size 生效,GET,/api/users?page=1&size=2,存在≥2条用户,page=1&size=2,只返回 2 条，total 为总数,返回 2 条，total=3,P1,通过,
+TC-004,用户查询,关键词模糊搜索命中,GET,/api/users?keyword=test,存在 test 开头用户,keyword=test,返回用户名含 test 的记录,返回 test01、test02 共 2 条,P1,通过,
+TC-005,用户查询,关键词无匹配返回空列表,GET,/api/users?keyword=zzz,服务已启动,keyword=zzz_not_exist_zzz,HTTP 200，total=0，list=[],HTTP 200，total=0，list=[],P2,通过,
+TC-006,用户查询,按状态过滤只返回禁用用户,GET,/api/users?status=disabled,存在 disabled 用户,status=disabled,所有记录 status 均为 disabled,返回 1 条，status=disabled,P1,通过,
+TC-007,用户查询,查询存在的用户详情,GET,/api/users/1,id=1 的用户存在,user_id=1,HTTP 200，返回完整字段且不含 password,HTTP 200，字段齐全，无 password,P0,通过,
+TC-008,用户查询,查询不存在的用户应返回 404,GET,/api/users/999999,id=999999 不存在,user_id=999999,HTTP 404，业务码非 0，提示资源不存在,HTTP 200，code=0，data=null,P0,失败,BUG-01
+TC-009,用户查询,user_id 传非数字应返回 422,GET,/api/users/abc,服务已启动,user_id=abc,HTTP 422 参数类型校验失败,HTTP 422，detail 指出 int 解析失败,P2,通过,
+TC-010,用户创建,正常参数创建用户成功,POST,/api/users,用户名未被占用,username=auto_case_user，其余合法,HTTP 200，返回新 id，status=active，不返回密码,HTTP 200，id=4，status=active,P0,通过,
+TC-011,用户创建,重复用户名应被拒绝,POST,/api/users,已存在 username=admin,username=admin,HTTP 409/400，业务码非 0，提示用户名已存在,HTTP 200，创建成功，id=5,P0,失败,BUG-02
+TC-012,用户创建,手机号格式非法应被拒绝,POST,/api/users,服务已启动,phone=abc,HTTP 400/422，业务码非 0,HTTP 200，创建成功，phone 原样存为 abc,P1,失败,BUG-03
+TC-013,用户创建,缺少必填字段 password 返回 422,POST,/api/users,服务已启动,只传 username,HTTP 422，detail 指向 password,HTTP 422，missing password,P1,通过,
+TC-014,用户创建,用户名为空字符串应被拒绝,POST,/api/users,服务已启动,"username=""""",HTTP 400/422，业务码非 0,HTTP 200，创建成功,P2,失败,BUG-04
+TC-015,用户更新,更新手机号成功且不影响其他字段,PUT,/api/users/1,id=1 存在,phone=13812345678,HTTP 200，phone 更新，username 不变,HTTP 200，phone 已更新，username=admin,P0,通过,
+TC-016,用户更新,更新不存在的用户应返回 404,PUT,/api/users/999999,id=999999 不存在,phone=13812345678,HTTP 404，业务码非 0,HTTP 200，code=0，msg=user not exist,P0,失败,BUG-05
+TC-017,用户更新,status 传非法值应被拒绝,PUT,/api/users/1,id=1 存在,status=unknown_status,HTTP 400/422，业务码非 0,HTTP 200，非法状态写入成功,P1,失败,BUG-06
+TC-018,用户删除,删除已存在用户成功,DELETE,/api/users/{{newUserId}},该用户已创建,user_id=新用户id,HTTP 200，code=0，之后查询为 404,HTTP 200，code=0，msg=deleted,P0,通过,
+TC-019,用户删除,删除不存在的用户应返回 404,DELETE,/api/users/999999,id=999999 不存在,user_id=999999,HTTP 404，提示资源不存在,HTTP 200，code=0，msg=deleted,P0,失败,BUG-07
+TC-020,用户删除,重复删除同一用户第二次应返回 404,DELETE,/api/users/{{newUserId}},该用户已被删除一次,user_id=已删除id,HTTP 404,HTTP 200，msg=deleted,P1,失败,BUG-07
+TC-021,登录鉴权,正确账号密码登录成功,POST,/api/auth/login,admin 存在,admin/admin123,HTTP 200，返回 32 位 token，用户信息不含密码,HTTP 200，token 32 位，无密码,P0,通过,
+TC-022,登录鉴权,密码错误不返回 token,POST,/api/auth/login,admin 存在,admin/wrong_password,业务码非 0，data=null,HTTP 200，code=1001，data=null,P1,通过,
+TC-023,登录鉴权,用户名不存在不应返回 500,POST,/api/auth/login,ghost_user 不存在,ghost_user/whatever,HTTP 401/400 或业务码提示，不能 500,HTTP 500 Internal Server Error,P0,失败,BUG-08
+TC-024,登录鉴权,登录缺少 password 返回 422,POST,/api/auth/login,服务已启动,只传 username,HTTP 422,HTTP 422，missing password,P2,通过,
+TC-025,边界校验,page=0 应被拒绝,GET,/api/users?page=0&size=10,服务已启动,page=0,HTTP 400/422，业务码非 0,HTTP 200，code=0，list=[],P1,失败,BUG-09
+TC-026,边界校验,size=9999 应被限制上限,GET,/api/users?size=9999,存在多条数据,size=9999,size 被约束≤100 或返回 400/422,HTTP 200，size 原样返回 9999，输出全表,P1,失败,BUG-10
+TC-027,边界校验,size 为负数应被拒绝,GET,/api/users?page=1&size=-5,服务已启动,size=-5,HTTP 400/422，业务码非 0,HTTP 200，code=0，size=-5，list=[],P2,失败,BUG-10
+TC-028,边界校验,页码超出总页数返回空列表,GET,/api/users?page=99&size=10,总页数<99,page=99,HTTP 200，list=[]，total 为真实总数,HTTP 200，list=[]，total=5,P2,通过,

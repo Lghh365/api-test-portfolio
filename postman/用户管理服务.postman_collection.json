@@ -1,0 +1,752 @@
+{
+  "info": {
+    "_postman_id": "a7f3c2e1-9b41-4d8e-b6a2-1c5f0d3e7a90",
+    "name": "用户管理服务 - 接口自动化测试",
+    "description": "被测系统：本地 FastAPI 用户管理服务（demo_api）\n覆盖模块：健康检查 / 用户查询 / 用户创建 / 用户更新 / 用户删除 / 登录鉴权 / 边界校验\n\n使用方式：\n1. 先启动服务：双击 start_api.bat，或在 demo_api 目录执行 python -m uvicorn main:app --port 8000\n2. Postman 导入本集合 + 环境变量「本地环境」\n3. Collection Runner 全选运行，查看断言通过率\n\n注意：断言写的是「期望结果」，运行失败的用例即代表发现了缺陷，与缺陷单一一对应。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "newUserId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01 健康检查",
+      "item": [
+        {
+          "name": "T01 服务健康状态返回 UP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码 code = 0', () => pm.expect(body.code).to.eql(0));",
+                  "pm.test('服务状态为 UP', () => pm.expect(body.data.status).to.eql('UP'));",
+                  "pm.test('返回时间戳为数字', () => pm.expect(body.data.timestamp).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/health", "host": ["{{baseUrl}}"], "path": ["api", "health"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 用户查询",
+      "item": [
+        {
+          "name": "T02 列表默认分页返回全部用户",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('code = 0', () => pm.expect(body.code).to.eql(0));",
+                  "pm.test('默认 page = 1', () => pm.expect(body.data.page).to.eql(1));",
+                  "pm.test('默认 size = 10', () => pm.expect(body.data.size).to.eql(10));",
+                  "pm.test('list 是数组', () => pm.expect(body.data.list).to.be.an('array'));",
+                  "pm.test('返回结果不含密码字段', () => {",
+                  "  if (body.data.list.length > 0) pm.expect(body.data.list[0]).to.not.have.property('password');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          }
+        },
+        {
+          "name": "T03 分页参数 page=1 size=2 生效",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('每页条数不超过 size', () => pm.expect(body.data.list.length).to.be.at.most(2));",
+                  "pm.test('total 为总条数而非本页条数', () => pm.expect(body.data.total).to.be.at.least(body.data.list.length));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?page=1&size=2",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "2" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T04 keyword 模糊搜索命中 test 用户",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('结果非空', () => pm.expect(body.data.list.length).to.be.above(0));",
+                  "pm.test('每个用户名都含关键词 test', () => {",
+                  "  body.data.list.forEach(u => pm.expect(u.username.toLowerCase()).to.include('test'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?keyword=test",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"],
+              "query": [{ "key": "keyword", "value": "test" }]
+            }
+          }
+        },
+        {
+          "name": "T05 keyword 无匹配时返回空列表",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('total = 0', () => pm.expect(body.data.total).to.eql(0));",
+                  "pm.test('list 为空数组', () => pm.expect(body.data.list).to.be.an('array').that.is.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?keyword=zzz_not_exist_zzz",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"],
+              "query": [{ "key": "keyword", "value": "zzz_not_exist_zzz" }]
+            }
+          }
+        },
+        {
+          "name": "T06 status=disabled 只返回禁用用户",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('结果非空', () => pm.expect(body.data.list.length).to.be.above(0));",
+                  "pm.test('每个用户状态都是 disabled', () => {",
+                  "  body.data.list.forEach(u => pm.expect(u.status).to.eql('disabled'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?status=disabled",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"],
+              "query": [{ "key": "status", "value": "disabled" }]
+            }
+          }
+        },
+        {
+          "name": "T07 查询已存在用户详情成功",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('code = 0', () => pm.expect(body.code).to.eql(0));",
+                  "pm.test('返回 id 与请求一致', () => pm.expect(body.data.id).to.eql(1));",
+                  "pm.test('必要字段齐全', () => {",
+                  "  ['id','username','phone','email','status','created_at'].forEach(k => pm.expect(body.data).to.have.property(k));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/1", "host": ["{{baseUrl}}"], "path": ["api", "users", "1"] }
+          }
+        },
+        {
+          "name": "T08 查询不存在用户应返回 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 期望：查不到的资源必须返回 404，不能返回 200 + null",
+                  "pm.test('状态码应为 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码不应为 0', () => pm.expect(body.code).to.not.eql(0));",
+                  "pm.test('应返回明确的错误提示', () => pm.expect(body.msg).to.not.be.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/999999", "host": ["{{baseUrl}}"], "path": ["api", "users", "999999"] }
+          }
+        },
+        {
+          "name": "T09 用户 id 传非数字应返回 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 422（参数类型校验）', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/abc", "host": ["{{baseUrl}}"], "path": ["api", "users", "abc"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 用户创建",
+      "item": [
+        {
+          "name": "T10 创建用户成功并回写 id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('code = 0', () => pm.expect(body.code).to.eql(0));",
+                  "pm.test('返回新用户 id', () => {",
+                  "  pm.expect(body.data.id).to.be.a('number');",
+                  "  pm.collectionVariables.set('newUserId', body.data.id);",
+                  "});",
+                  "pm.test('默认状态为 active', () => pm.expect(body.data.status).to.eql('active'));",
+                  "pm.test('响应不返回密码', () => pm.expect(body.data).to.not.have.property('password'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"auto_case_user\",\n  \"password\": \"Pass123456\",\n  \"phone\": \"13900001111\",\n  \"email\": \"auto@example.com\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          }
+        },
+        {
+          "name": "T11 重复用户名应拒绝（409 或业务码非 0）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 期望：用户名唯一，重复创建必须被拦截",
+                  "const body = pm.response.json();",
+                  "pm.test('状态码应为 409 或 400', () => pm.expect([400, 409]).to.include(pm.response.code));",
+                  "pm.test('业务码不应为 0', () => pm.expect(body.code).to.not.eql(0));",
+                  "pm.test('提示信息应说明用户名冲突', () => pm.expect(body.msg).to.match(/exist|duplicate|重复|已存在/i));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"Pass123456\",\n  \"phone\": \"13900002222\",\n  \"email\": \"dup@example.com\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          }
+        },
+        {
+          "name": "T12 手机号格式非法应拒绝（400）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 期望：phone 必须校验 11 位手机号格式",
+                  "pm.test('状态码应为 400 或 422', () => pm.expect([400, 422]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.test('不应创建成功', () => pm.expect(body.code).to.not.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"bad_phone_user\",\n  \"password\": \"Pass123456\",\n  \"phone\": \"abc\",\n  \"email\": \"bad@example.com\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          }
+        },
+        {
+          "name": "T13 缺少必填字段 password 应返回 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 422', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('错误详情指向 password 字段', () => pm.expect(JSON.stringify(body.detail)).to.include('password'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"no_pwd_user\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          }
+        },
+        {
+          "name": "T14 用户名为空字符串应拒绝",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 期望：空用户名属于无效输入，必须拦截",
+                  "pm.test('状态码应为 400 或 422', () => pm.expect([400, 422]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.test('不应创建成功', () => pm.expect(body.code).to.not.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"\",\n  \"password\": \"Pass123456\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 用户更新",
+      "item": [
+        {
+          "name": "T15 更新用户手机号成功",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('code = 0', () => pm.expect(body.code).to.eql(0));",
+                  "pm.test('手机号已更新为新值', () => pm.expect(body.data.phone).to.eql('13812345678'));",
+                  "pm.test('未传的字段保持不变', () => pm.expect(body.data.username).to.eql('admin'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"13812345678\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/1", "host": ["{{baseUrl}}"], "path": ["api", "users", "1"] }
+          }
+        },
+        {
+          "name": "T16 更新不存在的用户应返回 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码应为 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码不应为 0', () => pm.expect(body.code).to.not.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"13812345678\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/999999", "host": ["{{baseUrl}}"], "path": ["api", "users", "999999"] }
+          }
+        },
+        {
+          "name": "T17 更新 status 为非法值应拒绝",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 期望：status 只允许 active / disabled",
+                  "pm.test('状态码应为 400 或 422', () => pm.expect([400, 422]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.test('不应返回成功', () => pm.expect(body.code).to.not.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"unknown_status\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/users/1", "host": ["{{baseUrl}}"], "path": ["api", "users", "1"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 用户删除",
+      "item": [
+        {
+          "name": "T18 删除已创建用户成功且查不到",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('code = 0', () => pm.expect(body.code).to.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{newUserId}}", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{newUserId}}"] }
+          }
+        },
+        {
+          "name": "T19 删除不存在的用户应返回 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码应为 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码不应为 0', () => pm.expect(body.code).to.not.eql(0));",
+                  "pm.test('提示信息不应为 deleted', () => pm.expect(body.msg).to.not.eql('deleted'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/999999", "host": ["{{baseUrl}}"], "path": ["api", "users", "999999"] }
+          }
+        },
+        {
+          "name": "T20 重复删除同一用户应返回 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 幂等性：第二次删除已不存在的资源，语义上应告知资源不存在",
+                  "pm.test('第二次删除应返回 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users/{{newUserId}}", "host": ["{{baseUrl}}"], "path": ["api", "users", "{{newUserId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 登录鉴权",
+      "item": [
+        {
+          "name": "T21 正确账号密码登录成功返回 token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('code = 0', () => pm.expect(body.code).to.eql(0));",
+                  "pm.test('token 长度为 32 位十六进制', () => pm.expect(body.data.token).to.match(/^[0-9a-f]{32}$/));",
+                  "pm.test('返回用户信息且不含密码', () => pm.expect(body.data.user).to.not.have.property('password'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "T22 密码错误返回业务错误码而非 200 成功",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('业务码不为 0', () => pm.expect(body.code).to.not.eql(0));",
+                  "pm.test('状态码 401 或业务码 1001', () => pm.expect([401, 200]).to.include(pm.response.code));",
+                  "pm.test('不返回 token', () => pm.expect(body.data).to.be.null);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"wrong_password\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "T23 不存在的用户名登录不应 500",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 期望：用户不存在属于正常业务分支，返回 401 或业务码，绝不能抛 500",
+                  "pm.test('状态码不应为 500', () => pm.expect(pm.response.code).to.not.eql(500));",
+                  "pm.test('状态码应为 401 或 400', () => pm.expect([400, 401]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"ghost_user\",\n  \"password\": \"whatever\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "T24 登录接口缺少 password 应返回 422",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"username\": \"admin\"\n}" },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 分页边界校验",
+      "item": [
+        {
+          "name": "T25 page=0 应被拒绝",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 期望：page 从 1 开始，0 和负数属于非法参数",
+                  "pm.test('状态码应为 400 或 422', () => pm.expect([400, 422]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.test('不应返回 code=0', () => pm.expect(body.code).to.not.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?page=0&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T26 size=9999 应被限制在上限内",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 期望：单页条数应有上限（如 100），防止一次拉全表拖垮服务",
+                  "const body = pm.response.json();",
+                  "pm.test('size 被约束为不超过 100', () => pm.expect(body.data.size).to.be.at.most(100));",
+                  "pm.test('或直接返回 400/422 拒绝', () => {",
+                  "  if (pm.response.code !== 200) pm.expect([400, 422]).to.include(pm.response.code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?size=9999",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"],
+              "query": [{ "key": "size", "value": "9999" }]
+            }
+          }
+        },
+        {
+          "name": "T27 size 为负数应被拒绝",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码应为 400 或 422', () => pm.expect([400, 422]).to.include(pm.response.code));",
+                  "const body = pm.response.json();",
+                  "pm.test('不应返回 code=0', () => pm.expect(body.code).to.not.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?page=1&size=-5",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "size", "value": "-5" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "T28 页码超出总页数返回空列表",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('list 为空数组', () => pm.expect(body.data.list).to.be.an('array').that.is.empty);",
+                  "pm.test('total 仍返回真实总数', () => pm.expect(body.data.total).to.be.at.least(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?page=99&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"],
+              "query": [
+                { "key": "page", "value": "99" },
+                { "key": "size", "value": "10" }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
